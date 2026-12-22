@@ -36,19 +36,15 @@ brew install --cask edjin02/tap/dock-of-doom
 
 ## Optional Herdr integration
 
-**AI Supervisor** starts off on fresh installs. With [Herdr](https://github.com/herdrdev/herdr-app) installed and its `terminals` layout selected, enable the option in the paw menu. It installs a dedicated pane mod and can switch to `mochi-terminals`. These internal names preserve compatibility with earlier builds. If the layout doesn't switch automatically, select **Doomnyan Terminals** in Herdr.
+**AI Supervisor** is off by default. In [Herdr](https://github.com/herdrdev/herdr-app), select the `terminals` layout. Then turn on **AI Supervisor** in Doomnyan’s paw menu. Doomnyan installs a pane mod and a dedicated layout. If Herdr doesn’t switch automatically, select **Doomnyan Terminals** in Herdr.
 
-While Herdr is in front, Doomnyan can visit a detected working status for 4.75 seconds and send scouts to two other visible working panes. Targeting is approximate, especially in resized splits. The mod matches up to 16 bottom rows locally. Only pane and terminal IDs, timing, style, match flags and coordinates pass through `~/Library/Application Support/Mochi Dock/`. No terminal text is saved or sent to the app.
+While Herdr is in front, Doomnyan can visit a detected working status for 4.75 seconds and send scouts to two other visible working panes. Targeting is approximate, especially in resized splits. The mod checks up to 16 rows at the bottom of each terminal locally. Doomnyan and the mod exchange only pane and terminal IDs, timing, animation style, match flags, and coordinates. No terminal text is saved or sent to the app.
 
 Turning off supervision stops visits. Switch back to your original Herdr layout to stop the pane mod as well.
 
 ## Uninstall
 
-Quit from the paw menu. Remove the app from Applications or run `brew uninstall --cask dock-of-doom`. If you enabled supervision, switch back to your original Herdr layout first. You can then remove the following dedicated files if you haven't customized them:
-
-- `~/.config/herdr-app/mods/mochi-pane/`
-- `~/.config/herdr-app/layouts/mochi-terminals.json`
-- `~/Library/Application Support/Mochi Dock/`
+Quit Doomnyan from the paw menu. If you enabled AI Supervisor, switch back to your original Herdr layout. Remove the app from Applications or run `brew uninstall --cask dock-of-doom`. To remove the optional integration and its local data, follow the [Herdr cleanup guide](docs/herdr-cleanup.md).
 
 ## Build and test
 
