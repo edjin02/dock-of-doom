@@ -1,22 +1,31 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-
-build_dir="$(mktemp -d "${TMPDIR:-/tmp}/mochi-dock-build.XXXXXX")"
-trap 'rm -rf "$build_dir"' EXIT
-bundle="$build_dir/Mochi Dock.app/Contents"
-output="$PWD/Mochi Dock.app"
-mkdir -p "$bundle/MacOS" "$bundle/Resources"
-cp Info.plist "$bundle/Info.plist"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/doomnyan.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+app="Dr. Doomnyan.app"
+bundle="$tmp/$app/Contents"
+icons="$tmp/AppIcon.iconset"
+mkdir -p "$bundle/MacOS" "$bundle/Resources" "$icons"
+cp Info.plist "$bundle/"
 cp Resources/Doom.png "$bundle/Resources/Mochi.png"
-cp Resources/Royal.png "$bundle/Resources/"
-swiftc -O -target "$(uname -m)-apple-macos13" -module-cache-path /tmp/mochi-dock-swift-modules main.swift Stage.swift Supervisor.swift Personality.swift -o "$bundle/MacOS/MochiDock"
+cp Resources/Royal.png LICENSE NOTICE "$bundle/Resources/"
 cp -R Herdr "$bundle/Resources/"
-codesign --force --sign - --timestamp=none "$build_dir/Mochi Dock.app"
-codesign --verify --strict "$build_dir/Mochi Dock.app"
-for style in 0 1 2 3; do
-  rm -f "$output/Contents/Resources/Herdr/mods/mochi-pane/cast-$style.gif"
+for n in 16 32 128 256 512; do
+  sips -z "$n" "$n" Resources/Icon.png --out "$icons/icon_${n}x$n.png" >/dev/null
+  sips -z "$((2*n))" "$((2*n))" Resources/Icon.png --out "$icons/icon_${n}x$n@2x.png" >/dev/null
 done
-ditto "$build_dir/Mochi Dock.app" "$output"
-codesign --verify --strict "$output"
-printf '%s\n' "$output"
+iconutil -c icns "$icons" -o "$bundle/Resources/AppIcon.icns"
+for arch in arm64 x86_64; do
+  swiftc -O -target "$arch-apple-macos13" main.swift Stage.swift Supervisor.swift Personality.swift -o "$tmp/$arch"
+done
+lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$bundle/MacOS/DrDoomnyan"
+if [[ -n "${DEVELOPER_ID:-}" ]]; then
+  codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$tmp/$app"
+else
+  codesign --force --sign - --timestamp=none "$tmp/$app"
+fi
+codesign --verify --deep --strict "$tmp/$app"
+if [[ -e "$app" ]]; then mv "$app" "$tmp/previous.app"; fi
+mv "$tmp/$app" "$app"
+echo "$PWD/$app"

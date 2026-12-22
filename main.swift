@@ -96,7 +96,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     guard let stage = Stage(resources: .main) else {
       let alert = NSAlert()
-      alert.messageText = "Mochi couldn’t load"
+      alert.messageText = "Dr. Doomnyan couldn’t load"
       alert.informativeText = "The app’s sprite sheet is missing or damaged."
       alert.runModal()
       NSApp.terminate(nil)
@@ -104,7 +104,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     }
     self.stage = stage
     let defaults = UserDefaults.standard
-    defaults.register(defaults: ["AI Supervisor": true, "Random Teleportation": true,
+    defaults.register(defaults: ["AI Supervisor": false, "Random Teleportation": true,
       "Royal Decrees": true, "Doombots": true])
     stage.bots = defaults.bool(forKey: "Doombots")
     decrees = defaults.bool(forKey: "Royal Decrees")
@@ -231,16 +231,34 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     print("Motion, pop timing, moods, decrees, scouts and agent queue checks passed")
   }
 
+  func preview(_ stage: Stage, directory: URL) throws {
+    for frame in 0..<76 {
+      let t = Double(frame) / 16
+      let context = CGContext(data: nil, width: 480, height: 300, bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      context.setFillColor(NSColor(srgbRed: 0.04, green: 0.08, blue: 0.09, alpha: 1).cgColor)
+      context.fill(CGRect(x: 0, y: 0, width: 480, height: 300))
+      context.translateBy(x: 260, y: 52)
+      context.scaleBy(x: -2.5, y: -2.5)
+      stage.clock = t
+      stage.renderCast(context, style: 2, t: t, matched: true)
+      let image = NSBitmapImageRep(cgImage: context.makeImage()!)
+      try image.representation(using: .png, properties: [:])!.write(
+        to: directory.appendingPathComponent(String(format: "%03d.png", frame)))
+    }
+  }
+
   private func configureMenu() {
     if let button = statusItem.button {
       button.image = NSImage(
-        systemSymbolName: "pawprint.fill", accessibilityDescription: "Mochi Dock")
-      button.toolTip = "Mochi Dock"
-      button.setAccessibilityLabel("Mochi Dock")
+        systemSymbolName: "pawprint.fill", accessibilityDescription: "Dr. Doomnyan")
+      button.toolTip = "Dr. Doomnyan"
+      button.setAccessibilityLabel("Dr. Doomnyan")
     }
     let menu = NSMenu()
-    visibilityItem = addItem("Hide Mochi", action: #selector(toggleVisibility), to: menu)
-    pauseItem = addItem("Pause Mochi", action: #selector(togglePause), to: menu)
+    visibilityItem = addItem("Hide Doomnyan", action: #selector(toggleVisibility), to: menu)
+    pauseItem = addItem("Pause Doomnyan", action: #selector(togglePause), to: menu)
     for (key, enabled) in [("AI Supervisor", supervise), ("Random Teleportation", randomJumps),
       ("Royal Decrees", decrees), ("Doombots", stage.bots)] {
       addItem(key, action: #selector(option(_:)), to: menu).state = enabled ? .on : .off
@@ -255,7 +273,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let root = menu.addItem(withTitle: powers.title, action: nil, keyEquivalent: "")
     root.submenu = powers
     menu.addItem(.separator())
-    addItem("Quit Mochi Dock", action: #selector(quit), to: menu, key: "q")
+    addItem("Quit Dr. Doomnyan", action: #selector(quit), to: menu, key: "q")
     statusItem.menu = menu
   }
 
@@ -273,7 +291,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let panel = PetPanel(
       contentRect: view.bounds,
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    panel.title = "Mochi"
+    panel.title = "Dr. Doomnyan"
     panel.level = .floating
     panel.backgroundColor = .clear
     panel.isOpaque = false
@@ -585,7 +603,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
 
   @objc private func toggleVisibility() {
     hidden.toggle()
-    visibilityItem?.title = hidden ? "Show Mochi" : "Hide Mochi"
+    visibilityItem?.title = hidden ? "Show Doomnyan" : "Hide Doomnyan"
     if hidden {
       recall()
       panel?.orderOut(nil)
@@ -604,7 +622,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
       stage.presence = 1
       arriving = false
     }
-    pauseItem?.title = paused ? "Resume Mochi" : "Pause Mochi"
+    pauseItem?.title = paused ? "Resume Doomnyan" : "Pause Doomnyan"
   }
 
   private func show(_ power: Power) {
@@ -621,6 +639,13 @@ final class MochiApp: NSObject, NSApplicationDelegate {
 }
 
 MainActor.assumeIsolated {
+  if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--preview" {
+    do {
+      try MochiApp().preview(Stage(resources: .main)!,
+        directory: URL(fileURLWithPath: CommandLine.arguments[2]))
+      exit(0)
+    } catch { print(error); exit(1) }
+  }
   if CommandLine.arguments.contains("--verify") {
     MochiApp().verify(Stage(resources: .main)!)
     exit(0)

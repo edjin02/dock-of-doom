@@ -1,0 +1,11 @@
+Dock of Doom — Dr. Doomnyan
+
+Original application code is licensed under the MIT License (see LICENSE).
+Artwork, sprites, icons and rendered previews are excluded from the MIT
+license. All rights reserved by their respective owners.
+
+Herdr integration: the pane header and layout are adapted from
+https://github.com/herdrdev/herdr-app (defaults/mods/terminals-pane and
+defaults/layouts/terminals.json), under Apache-2.0 (see Herdr/LICENSE).
+The layout was renamed and configured to load the modified pane header
+with local status detection and coordinate reporting.

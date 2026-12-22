@@ -1,24 +1,63 @@
-# Doomnyan Dock
+<p align="center"><img src="docs/icon.png" width="128" alt="Dr. Doomnyan waving"></p>
 
-A native macOS Dock companion with animated portals, mood-driven powers, Royal Decrees, and optional Herdr terminal patrols.
+# Dock of Doom
 
-## Build and run
+**Dr. Doomnyan** patrols your macOS Dock, summons tiny robot cats, and occasionally issues a royal decree. Her floating window lets clicks pass through and fades when your pointer comes near.
 
-On macOS 13 or later with Xcode Command Line Tools installed:
+<p align="center"><img src="docs/patrol.gif" width="400" alt="Dr. Doomnyan emerges from a portal, inspects a target and casts a spell"></p>
+
+## Install the beta
+
+Requires **macOS 13 or newer** on Apple Silicon or Intel.
+
+**v0.1.0 is ad-hoc signed and has not been notarized by Apple.** Gatekeeper may block it. Only open it if you trust the source. If necessary, use Apple's [per-app approval instructions](https://support.apple.com/en-us/102445).
+
+1. Download the universal DMG and SHA-256 checksum from [GitHub Releases](https://github.com/edjin02/dock-of-doom/releases).
+2. In the download folder, verify with `shasum -a 256 -c Dock-of-Doom-0.1.0-universal.dmg.sha256`.
+3. Open the disk image, drag **Dr. Doomnyan** into **Applications**, and launch it. Look for the paw in the menu bar.
+
+Or use Homebrew:
 
 ```sh
-./build.sh
-open "Mochi Dock.app"
+brew install --cask edjin02/tap/dock-of-doom
 ```
 
-The app bundle and local settings retain the original Mochi Dock name. Use the paw menu to pause, summon Doombots, or adjust automatic behavior.
+## Meet the ruler of your Dock
 
-AI Supervisor is enabled by default. On compatible Herdr installations it can install the bundled mod and switch the `terminals` layout to `mochi-terminals`. Status matching runs locally; terminal text stays inside the matcher.
+- Open **Paw → Doom Powers** to pick a spell, summon Doombots, or issue a decree.
+- Random portal trips give her three full seconds at her destination before she returns.
+- Five hidden moods shape her pace, powers, and dialogue. Her recent mood survives short breaks.
+- Pause or hide her from the paw menu. Automatic dialogue, Doombots, and teleportation have separate switches.
 
-## Verify
+![Rendered animation frames showing Doomnyan and her Doombots](docs/casts.png)
+
+## Optional Herdr integration
+
+**AI Supervisor** starts off on fresh installs. With [Herdr](https://github.com/herdrdev/herdr-app) installed and its `terminals` layout selected, enable the option in the paw menu. It installs a dedicated pane mod and can switch to `mochi-terminals`. These internal names preserve compatibility with earlier builds. If the layout doesn't switch automatically, select **Doomnyan Terminals** in Herdr.
+
+While Herdr is in front, Doomnyan can visit a detected working status for 4.75 seconds and send scouts to two other visible working panes. Targeting is approximate, especially in resized splits. The mod matches up to 16 bottom rows locally. Only pane and terminal IDs, timing, style, match flags and coordinates pass through `~/Library/Application Support/Mochi Dock/`. No terminal text is saved or sent to the app.
+
+Turning off supervision stops visits. Switch back to your original Herdr layout to stop the pane mod as well.
+
+## Uninstall
+
+Quit from the paw menu. Remove **Dr. Doomnyan.app** from Applications or run `brew uninstall --cask dock-of-doom`. If you enabled supervision, switch back to your original Herdr layout first. You can then remove the following dedicated files if you haven't customized them:
+
+- `~/.config/herdr-app/mods/mochi-pane/`
+- `~/.config/herdr-app/layouts/mochi-terminals.json`
+- `~/Library/Application Support/Mochi Dock/`
+
+## Build and test
+
+On macOS with Xcode Command Line Tools and Node.js:
 
 ```sh
 node test-header.cjs
 ./build.sh
-"Mochi Dock.app/Contents/MacOS/MochiDock" --verify
+"Dr. Doomnyan.app/Contents/MacOS/DrDoomnyan" --verify
+open "Dr. Doomnyan.app"
 ```
+
+See [packaging and signing](docs/RELEASING.md) for release instructions.
+
+Original code: [MIT](LICENSE). Herdr derivatives: [Apache-2.0](Herdr/LICENSE). Artwork and previews are excluded from MIT. See [NOTICE](NOTICE).

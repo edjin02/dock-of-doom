@@ -156,6 +156,8 @@ final class Supervisor {
     let installed = folder.appendingPathComponent(script)
     let old = try Data(contentsOf: installed)
     let published = [
+      "31787a35473bbf48d3353c1ea87392ba435e2971f14c755ed833a9a852ae4672",
+      "683bb73e2cad09e071c218efa30456277416d38544996f16210b06a2d1a8da77",
       "11b8f3423657bdfbb01137afd11824af8994f158bb09211a8362e75c003dfff0",
       "bf3b1d0474b0f7bd69d158cfb912e09e67dcb20a7ca665e3d1fa1d3f1fedc332",
       "386248c0309841e36fd5b03e5e90292612c5ecc9602ff4ce3df47505c9c5902d",

@@ -32,6 +32,14 @@ async function tick(){h.sent=0;h.poll(cx);await task}
   const aim=()=>JSON.parse(files["aim.json"]);
   assert(aim().matched && aim().x>425 && aim().x<840);
   const firstY=aim().y;
+  mock.settings=()=>({zoom:1,terminal_padding:[10,6]});
+  await tick();
+  assert(aim().matched && aim().x===6+(1200-12-16)/3+8+10+2.5*9);
+  assert.equal(aim().y,834-6-5.5*19);
+  label=" ⠋ Agent"+" ".repeat(44)+"esc  interrupt";
+  await tick();
+  assert(aim().matched && aim().x<460 && aim().y===firstY);
+  label="• Working (esc to interrupt)";
   const original=files["visit.json"];
   files["visit.json"]=JSON.stringify({...jobs()[0],scouts:[jobs()[1]],start:2,end:Date.now()+5000});
   await tick();

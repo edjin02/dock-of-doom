@@ -1,4 +1,5 @@
-// Terminals pane header; props: { pane, terminal }.
+// Adapted from herdrdev/herdr-app's terminals-pane (Apache-2.0).
+// Modified for local status matching, pane geometry and supervisor visits.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -20,12 +21,16 @@ function locate(p) {
   const rows = terminalRows(p.terminal, total - count, count)?.rows ?? [];
   for (let i = rows.length - 1; i >= 0; i--) {
     const line = rows[i].cells.map(c => c.text || " ").join("");
-    const match = /waiting for (?:the )?ai\b|\b(?:working|thinking|generating|reasoning|planning|running)\b|esc (?:to )?(?:interrupt|cancel)/i.exec(line);
-    if (match && (match.index < 14 || /esc (?:to )?(?:interrupt|cancel)/i.test(line))) {
+    const status = /waiting\s+for\s+(?:the\s+)?ai\b|\b(?:working|thinking|generating|reasoning|planning|running)\b/i.exec(line);
+    const interrupt = /\besc\s+(?:to\s+)?(?:interrupt|cancel)\b/i.test(line);
+    if (interrupt || (status && status.index < 14)) {
+      // OpenCode right-aligns its interrupt shortcut. Aim at the activity on
+      // that same row rather than trying to stand beyond the pane's edge.
+      const index = status && status.index < 14 ? status.index : line.search(/\S/);
       // JS indices count UTF-16 units; Herdr omits wide-character spacer cells.
       let units = 0, col = 0;
       for (const cell of rows[i].cells) {
-        if (units >= match.index) break;
+        if (units >= index) break;
         units += (cell.text || " ").length;
         col += cell.wide ? 2 : 1;
       }
@@ -75,12 +80,15 @@ export default class TerminalsPane extends View {
       bottom = Math.min(bottom,y+height-gap);
     let cell = null;
     try { cell = locate(p); } catch (_) {}
-    const pad = Number(config.terminal_padding ?? 8)*z;
-    const room = bottom-y-38*z-2*pad;
+    const padding = config.terminal_padding;
+    const [px, py] = Array.isArray(padding) ? padding : [padding, padding];
+    const padX = (Number.isFinite(px) ? px : 10)*z;
+    const padY = (Number.isFinite(py) ? py : 6)*z;
+    const room = bottom-y-38*z-2*padY;
     const line = p.scroll?.len ? room/p.scroll.len : 19*z*(config.terminal_line_height || 1);
     if (room < 88 || width < 165) return null;
-    const targetX = left + pad + ((cell?.col ?? 0)+0.5)*9*z*(config.terminal_cell_width || 1);
-    const targetY = bottom-pad-((cell?.row ?? 0)+0.5)*line;
+    const targetX = left + padX + ((cell?.col ?? 0)+0.5)*9*z*(config.terminal_cell_width || 1);
+    const targetY = bottom-padY-((cell?.row ?? 0)+0.5)*line;
     // Never move the ring to a different row to fit the cat.
     if (!cell || !Number.isFinite(targetX + targetY) ||
         targetX + 120 > left + width || targetY < y+38*z+80)
