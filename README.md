@@ -16,9 +16,11 @@ Requires **macOS 13 or newer** on Apple Silicon or Intel.
 2. In the download folder, verify with `shasum -a 256 -c Dock-of-Doom-0.1.0-universal.dmg.sha256`.
 3. Open the disk image, drag **Dr. Doomnyan** into **Applications**, and launch it. Look for the paw in the menu bar.
 
-Or use Homebrew:
+Or use Homebrew. Review the [cask](https://github.com/edjin02/homebrew-tap/blob/main/Casks/dock-of-doom.rb) before trusting it. Older Homebrew versions without `brew trust` can skip the second command.
 
 ```sh
+brew tap edjin02/tap
+brew trust --cask edjin02/tap/dock-of-doom
 brew install --cask edjin02/tap/dock-of-doom
 ```
 
