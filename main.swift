@@ -160,6 +160,16 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   private var destination: CGPoint?
   private var popStart: Double?
 
+  private let spell = JudgmentView(frame: NSRect(x: 0, y: 0, width: 200, height: 300))
+  private lazy var spellPanel = makePanel(spell)
+  private var spellStart: Double?
+  private var herdrVisible: Bool { supervise && supervisor.visible }
+  private var judgment = JudgmentTimer()
+  private var fadeOnHover = true
+  private var pressed = false
+  private var dragOrigin: CGPoint?
+  private var requested = false
+
   private var remote = false
   private var arriving = false
   private var paused = false
@@ -177,7 +187,8 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     self.stage = stage
     let defaults = UserDefaults.standard
     defaults.register(defaults: ["AI Supervisor": false, "Random Teleportation": true,
-      "Royal Decrees": true, "Doombots": true])
+      "Royal Decrees": true, "Doombots": true, "Fade on Hover": true])
+    fadeOnHover = defaults.bool(forKey: "Fade on Hover")
     stage.bots = defaults.bool(forKey: "Doombots")
     decrees = defaults.bool(forKey: "Royal Decrees")
     stage.mood = personality.mood
@@ -287,6 +298,15 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     var queue = Queue()
     let older = Job(pane: "left", terminal: "t1", since: 1000)
     let newer = Job(pane: "right", terminal: "t2", since: 2000)
+    precondition(spell.ready)
+    var trigger = JudgmentTimer()
+    let task = Job(pane: "a", terminal: "b", since: nil)
+    precondition(trigger.candidate([task, older], now: 300999, manual: false) == nil)
+    precondition(trigger.candidate([task, newer, older], now: 301000, manual: false) == older)
+    trigger.markFired(older)
+    precondition(trigger.candidate([], now: 302000, manual: false) == nil)
+    precondition(trigger.candidate([older], now: 601000, manual: false) == nil)
+    precondition(trigger.candidate([older, newer], now: 601000, manual: false) == newer)
     var personality = Personality(now: 1)
     precondition(personality.mood == .royal)
     for (time, expected) in [(2.0, Mood.curious), (61, .impatient), (181, .furious)] {
@@ -342,6 +362,20 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   }
 
   func preview(_ stage: Stage, directory: URL) throws {
+    for (index, time) in [2.15, 3.0, 4.75, 0.53].enumerated() {
+      let ctx = CGContext(data: nil, width: 680, height: 300, bitsPerComponent: 8,
+        bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      ctx.scaleBy(x: 2, y: 2)
+      spell.feet = CGPoint(x: 80, y: 10)
+      spell.target = CGPoint(x: 310, y: 102)
+      spell.elapsed = time
+      spell.zap = index == 3
+      spell.render(ctx)
+      let image = NSBitmapImageRep(cgImage: ctx.makeImage()!)
+      try image.representation(using: .png, properties: [:])!.write(
+        to: directory.appendingPathComponent("judgment-\(index).png"))
+    }
     for frame in 0..<76 {
       let t = Double(frame) / 16
       let context = CGContext(data: nil, width: 480, height: 300, bitsPerComponent: 8,
@@ -369,7 +403,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let menu = NSMenu()
     visibilityItem = addItem("Hide Doomnyan", action: #selector(toggleVisibility), to: menu)
     pauseItem = addItem("Pause Doomnyan", action: #selector(togglePause), to: menu)
-    for (key, enabled) in [("AI Supervisor", supervise), ("Random Teleportation", randomJumps),
+    for (key, enabled) in [("Fade on Hover", fadeOnHover), ("AI Supervisor", supervise), ("Random Teleportation", randomJumps),
       ("Royal Decrees", decrees), ("Doombots", stage.bots)] {
       addItem(key, action: #selector(option(_:)), to: menu).state = enabled ? .on : .off
     }
@@ -377,6 +411,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     for (index, power) in Power.allCases.enumerated() {
       addItem(power.rawValue, action: #selector(performPower(_:)), to: powers).tag = index
     }
+    addItem("Doom’s Judgment", action: #selector(unleash), to: powers)
     addItem("Teleport", action: #selector(teleport), to: powers)
     addItem("Summon Doombots", action: #selector(summon), to: powers)
     addItem("Issue Royal Decree", action: #selector(proclaim), to: powers)
@@ -475,6 +510,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     }
     let transferring = dockTransfer.step(delta)
     guard let walkway = dockTransfer.current else {
+      stopSpell()
       hideScouts()
       panel.orderOut(nil)
       return
@@ -484,8 +520,11 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let span = walkway.horizontal.upperBound - walkway.horizontal.lowerBound
     let distance = max(span, walkway.rise)
     let pointer = NSEvent.mouseLocation
+    if !paused && supervise { supervisor.poll(Supervisor.now) }
+    if transferring { stopSpell() }
+    if !paused && react(now, pointer, panel, transferring) { return }
     let nearby = panel.frame.insetBy(dx: -24, dy: -24).contains(pointer)
-    let opacity: CGFloat = nearby ? 0.18 : 1
+    let opacity: CGFloat = fadeOnHover && nearby ? 0.18 : 1
     if abs(panel.alphaValue - opacity) > 0.001 {
       panel.alphaValue += (opacity - panel.alphaValue) * min(1, delta * 14)
     }
@@ -507,7 +546,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     if remote {
       guard let visit = supervisor.visit, let point = supervisor.aim,
         let screen = NSScreen.screens.first,
-        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "dev.herdr.app"
+        herdrVisible
       else {
         hideScouts()
         panel.orderOut(nil)
@@ -531,6 +570,72 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     if !panel.isVisible { panel.orderFrontRegardless() }
   }
 
+  private func react(_ now: Double, _ pointer: CGPoint, _ pet: PetPanel, _ transferring: Bool) -> Bool {
+    let available = !transferring && !remote && !arriving && popStart == nil
+      && supervisor.visit == nil && stage.presence == 1 && spellStart == nil && spell.ready
+    let timestamp = Supervisor.now
+    if available && pet.isVisible {
+      if herdrVisible, let job = judgment.candidate(supervisor.jobs, now: timestamp, manual: requested) {
+        judgment.attempting(job, now: timestamp)
+        supervisor.aimJudgment(at: job, now: timestamp)
+      }
+      requested = false
+    }
+    var target = pointer
+    let aiming = supervisor.visit?.judgment == true
+    if aiming || (spellStart != nil && !spell.zap) {
+      guard herdrVisible, let visit = supervisor.visit, visit.judgment,
+        let screen = NSScreen.screens.first else {
+        stopSpell()
+        return false
+      }
+      guard let aim = supervisor.aim else {
+        if spellStart == nil && timestamp - visit.start < 1500 { return true }
+        stopSpell()
+        return false
+      }
+      target = CGPoint(x: aim.x, y: screen.frame.maxY - aim.y)
+      if spellStart == nil { judgment.markFired(visit.job) }
+    }
+    let down = NSEvent.pressedMouseButtons & 1 != 0
+    let feet = CGPoint(x: pet.frame.midX + stage.offset, y: pet.frame.minY + 6)
+    if !down || !available { dragOrigin = nil }
+    let overPet = CGRect(x: feet.x-30, y: feet.y, width: 60, height: 72).contains(pointer)
+    let interactive = available && pet.isVisible && !fadeOnHover
+    let ignore = !interactive || !overPet
+    if pet.ignoresMouseEvents != ignore { pet.ignoresMouseEvents = ignore }
+    let clicked = interactive && stage.clicked
+    stage.clicked = false
+    if fadeOnHover && down && !pressed && available && pet.isVisible && overPet {
+      dragOrigin = pointer
+    }
+    pressed = down
+    let dragged = dragOrigin.map { hypot(pointer.x-$0.x, pointer.y-$0.y) >= 5 } ?? false
+    if spellStart == nil && (aiming || (available && pet.isVisible && (dragged || clicked))) {
+      spell.begin(zap: !aiming)
+      spellStart = now
+      dragOrigin = nil
+      pet.orderOut(nil)
+      hideScouts()
+    }
+    guard let start = spellStart else { return false }
+    if spell.finished(after: now-start, buttonDown: down) {
+      stopSpell()
+      pet.alphaValue = 1
+      return false
+    }
+    let frame = CGRect(x: min(feet.x,target.x), y: min(feet.y,target.y),
+      width: abs(target.x-feet.x), height: abs(target.y-feet.y))
+      .insetBy(dx: -100, dy: -150).integral
+    let window = spellPanel
+    if window.frame != frame { window.setFrame(frame, display: false) }
+    spell.feet = CGPoint(x: feet.x-frame.minX, y: feet.y-frame.minY)
+    spell.target = CGPoint(x: target.x-frame.minX, y: target.y-frame.minY)
+    spell.needsDisplay = true
+    if !window.isVisible { window.orderFrontRegardless() }
+    return true
+  }
+
   private func connect() {
     do { try supervisor.setup() } catch {
       NSLog("Mochi Herdr setup: %@", error.localizedDescription)
@@ -541,7 +646,12 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let enabled = sender.state != .on
     sender.state = enabled ? .on : .off
     UserDefaults.standard.set(enabled, forKey: sender.title)
-    if sender.title == "AI Supervisor" {
+    if sender.title == "Fade on Hover" {
+      fadeOnHover = enabled
+      panel?.ignoresMouseEvents = true
+      dragOrigin = nil
+      if !enabled { panel?.alphaValue = 1 }
+    } else if sender.title == "AI Supervisor" {
       supervise = enabled
       if enabled { connect() } else { recall() }
     } else if sender.title == "Doombots" {
@@ -556,7 +666,23 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     }
   }
 
+  @objc private func unleash() {
+    show(.idle)
+    requested = true
+  }
+
+  private func stopSpell() {
+    if spellStart != nil { spellPanel.orderOut(nil) }
+    if supervisor.visit?.judgment == true { supervisor.cancel() }
+    spellStart = nil
+    dragOrigin = nil
+    requested = false
+  }
+
   private func recall() {
+    panel?.ignoresMouseEvents = true
+    stage.clicked = false
+    stopSpell()
     if dockTransfer.presence < 1 {
       dockTransfer.observe(dockTransfer.current, animate: false)
       stage.presence = 1
@@ -588,7 +714,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
 
   @objc private func proclaim() {
     show(.idle)
-    speak(working: supervise && !supervisor.jobs.isEmpty, manual: true)
+    speak(working: herdrVisible && !supervisor.jobs.isEmpty, manual: true)
   }
 
   private func speak(working: Bool, manual: Bool = false) {
@@ -614,14 +740,14 @@ final class MochiApp: NSObject, NSApplicationDelegate {
 
   private func travel(_ dt: Double, _ distance: Double) {
     let now = Supervisor.now
-    if supervise { supervisor.poll(now) }
+
     if now >= nextMood {
       nextMood = now + 1000
       personality.update(now: now / 1000, hour: Calendar.current.component(.hour, from: Date()),
-        jobs: supervise ? supervisor.jobs : [])
+        jobs: herdrVisible ? supervisor.jobs : [])
       stage.mood = personality.mood
     }
-    if let visit = supervisor.visit {
+    if let visit = supervisor.visit, !visit.judgment {
       stage.clock += dt
       guard supervisor.aim != nil else {
         remote = false
@@ -660,7 +786,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
       return
     }
     if !manualJump, stage.clock >= stage.summonUntil, stage.clock >= stage.decreeUntil,
-      let due, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "dev.herdr.app" {
+      let due, herdrVisible {
       supervisor.send(due, now: now, bots: stage.bots)
       return
     }
@@ -672,7 +798,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
       return
     }
     if decrees && stage.clock >= nextSpeech && stage.power == .idle {
-      speak(working: supervise && !supervisor.jobs.isEmpty)
+      speak(working: herdrVisible && !supervisor.jobs.isEmpty)
     }
     advance(dt, distance)
   }

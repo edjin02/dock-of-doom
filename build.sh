@@ -10,7 +10,7 @@ mkdir -p "$bundle/MacOS" "$bundle/Resources" "$icons"
 cp Info.plist "$bundle/"
 cp Resources/Doom.png "$bundle/Resources/Mochi.png"
 cp Resources/Royal.png LICENSE NOTICE "$bundle/Resources/"
-cp -R Herdr "$bundle/Resources/"
+cp -R Herdr Resources/Ultimate "$bundle/Resources/"
 for n in 16 32 128 256 512; do
   sips -z "$n" "$n" Resources/Icon.png --out "$icons/icon_${n}x$n.png" >/dev/null
   sips -z "$((2*n))" "$((2*n))" Resources/Icon.png --out "$icons/icon_${n}x$n@2x.png" >/dev/null

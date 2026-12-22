@@ -40,6 +40,10 @@ func ease(_ x: Double) -> Double {
 // Coordinates in points, with the origin at the centre of the floor and y increasing down.
 final class Stage: NSView {
   static let canvas = NSSize(width: 192, height: 132)
+  var clicked = false
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) { clicked = true }
+
   var power = Power.idle
   var time = 0.0, clock = 0.0, strength = 0.0, gesture = 0.0
   var hover = 0.0, drift = 0.0
@@ -212,10 +216,28 @@ final class Stage: NSView {
     let tilt =
       turn - 0.12 * sit - 0.09 * sleep + 0.025 * sin(clock * 1.35) + 0.055 * drift
       + 0.28 * inspecting + (mood == .curious ? 0.10 * sin(clock * 2) : 0)
+    if p == .throne && sit > 0 {
+      c.saveGState()
+      c.translateBy(x: 0, y: -65 * sit)
+      c.rotate(by: t * 0.19)
+      c.setAlpha(sit)
+      c.setShadow(offset: .zero, blur: 4, color: green)
+      Magic.draw(Magic.sunburst, in: c, width: 126 * sit, height: 126 * sit)
+      c.restoreGState()
+    }
     if sit > 0 { part("chair", 0, -48 * sit, 78, 96 * sit, 0, sit) }
     if fly + hover > 0 {
       c.setFillColor(NSColor.black.withAlphaComponent(0.24 * (fly + hover)).cgColor)
       c.fillEllipse(in: CGRect(x: -19, y: -3, width: 38, height: 4))
+    }
+    if fly > 0 {
+      c.saveGState()
+      c.translateBy(x: 0, y: -4)
+      c.scaleBy(x: fly, y: 0.23 * fly)
+      c.setAlpha(fly)
+      c.setShadow(offset: .zero, blur: 4, color: green)
+      Magic.seal(c, radius: 36, angle: t * 1.6)
+      c.restoreGState()
     }
     // Separate lower cape panels move out of phase with the shoulders.
     for side in [-1.0, 1.0] {
@@ -285,27 +307,8 @@ final class Stage: NSView {
     c.translateBy(x: x, y: y)
     c.scaleBy(x: a, y: a)
     c.setShadow(offset: .zero, blur: 3, color: green)
-    c.setStrokeColor(green)
-    c.setLineWidth(0.85)
-    for r in [11.0, 16, 18] {
-      c.strokeEllipse(in: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r))
-    }
-    c.rotate(by: t)
-    for i in 0..<14 {
-      c.rotate(by: .pi / 7)
-      c.move(to: CGPoint(x: -1, y: 12))
-      c.addLine(to: CGPoint(x: 1, y: 14))
-      c.addLine(to: CGPoint(x: i % 2 == 0 ? -1 : 1, y: 15))
-    }
-    c.strokePath()
-    c.rotate(by: -2.6 * t)
-    c.setStrokeColor(ice)
-    for i in 0...5 {
-      let theta = Double(i) * 4 * Double.pi / 5
-      let point = CGPoint(x: 10 * cos(theta), y: 10 * sin(theta))
-      if i == 0 { c.move(to: point) } else { c.addLine(to: point) }
-    }
-    c.strokePath()
+    Magic.seal(c, radius: 19, angle: t)
+    Magic.orb(c, radius: 9, time: t)
   }
 
   private func effects(_ c: CGContext, _ y: Double, _ x: Double, _ a: Double, _ t: Double) {
@@ -317,36 +320,42 @@ final class Stage: NSView {
     c.setAlpha(a)
     switch power {
     case .bolt:
-      for j in 0...2 {
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: -5, y: y + 4))
-        for i in 1..<10 {
-          let k = Double(i)
-          let m = Double(j)
-          let noise = sin(31 * t + 5 * k + m) * 2 + sin(19 * t - 2 * k + m) * 1.5
-          path.addLine(to: CGPoint(x: k - 5, y: y + 4 + (noise + 3 * (m - 1)) * sin(k * .pi / 10)))
-        }
-        path.addLine(to: CGPoint(x: 5, y: y + 4))
-        for width in [2.5, 0.75] {
-          c.setLineWidth(width)
-          c.setStrokeColor(width > 1 ? green : ice)
-          c.addPath(path)
-          c.strokePath()
-        }
-      }
+      guard a > 0 else { return }
+      c.translateBy(x: x, y: y + 4)
+      let span = (98 + 13 * sin(t * 12)) * a
+      Magic.draw(Magic.storm.frame(t), in: c, width: span, height: span * 0.76)
+      Magic.orb(c, radius: 9 * a, time: t)
+      c.translateBy(x: -x, y: -y - 4)
     case .shield:
-      let r = (36 + sin(4 * t)) * a
-      let rect = CGRect(x: -r, y: -33 - r, width: 2 * r, height: 2 * r)
-      c.setFillColor(NSColor.systemGreen.withAlphaComponent(0.16).cgColor)
-      c.fillEllipse(in: rect)
-      c.strokeEllipse(in: rect)
+      guard a > 0 else { return }
+      let diameter = (84 + 2 * sin(4 * t)) * a
+      c.saveGState()
+      c.translateBy(x: 0, y: -33)
+      c.setAlpha(a * 0.46)
+      Magic.draw(Magic.ward.frame(t), in: c, width: diameter, height: diameter)
+      c.setAlpha(a)
       c.setStrokeColor(ice)
-      for j in 0..<4 {
-        let start = t + Double(j) * Double.pi / 2
-        c.addArc(
-          center: CGPoint(x: 0, y: -33), radius: r - 2 * a, startAngle: start,
-          endAngle: start + 0.56, clockwise: false)
+      for i in 0..<3 {
+        let angle = t * 1.7 + Double(i) * 2 * .pi / 3
+        c.addArc(center: .zero, radius: diameter * 0.45, startAngle: angle,
+          endAngle: angle + 0.73, clockwise: false)
         c.strokePath()
+      }
+      c.restoreGState()
+    case .float:
+      guard a > 0 else { return }
+      c.saveGState()
+      c.translateBy(x: x, y: -17 - 2 * sin(t * 3))
+      Magic.draw(Magic.lift.frame(t), in: c, width: 78 * a, height: 48 * a)
+      c.restoreGState()
+    case .throne:
+      guard a > 0 else { return }
+      for side in [-1.0, 1.0] {
+        c.saveGState()
+        c.translateBy(x: side * 43 * a, y: (-50 + 6 * sin(t * 2 + side)) * a)
+        c.rotate(by: side * 0.14 * sin(t * 2))
+        Magic.draw(Magic.emerald, in: c, width: 17 * a, height: 31 * a)
+        c.restoreGState()
       }
     case .play:
       let flight = max(0, t - 3.22)
@@ -475,5 +484,198 @@ extension Stage {
       c.addPath(path)
       c.strokePath()
     }
+  }
+}
+
+private enum Magic {
+  static func image(_ name: String) -> CGImage? {
+    guard let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "Ultimate"),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
+  }
+
+  struct Loop {
+    let frames: [CGImage]
+    let fps: Double
+
+    init(_ name: String, count: Int, fps: Double) {
+      frames = (0..<count).compactMap { Magic.image(name + String(format: "%02d", $0)) }
+      self.fps = fps
+    }
+
+    func frame(_ time: Double) -> CGImage? {
+      frames.isEmpty ? nil : frames[Int(abs(time) * fps) % frames.count]
+    }
+  }
+
+  static let storm = Loop("storm", count: 16, fps: 14)
+  static let lift = Loop("lift", count: 24, fps: 16)
+  static let ward = Loop("ward", count: 24, fps: 12)
+  static let sunburst = image("sunburst")
+  static let emerald = image("emerald")
+
+  static func draw(_ image: CGImage?, in c: CGContext, width: Double, height: Double) {
+    guard let image else { return }
+    c.saveGState()
+    c.scaleBy(x: 1, y: -1)
+    c.draw(image, in: CGRect(x: -width/2, y: -height/2, width: width, height: height))
+    c.restoreGState()
+  }
+
+  static let sigil = image("seal")
+  static let plasma = (0..<24).compactMap { image(String(format: "orb%02d", $0)) }
+
+  static func seal(_ c: CGContext, radius: Double, angle: Double) {
+    guard let sigil else { return }
+    c.saveGState()
+    c.rotate(by: angle)
+    c.draw(sigil, in: CGRect(x: -radius, y: -radius, width: 2*radius, height: 2*radius))
+    c.restoreGState()
+  }
+
+  static func orb(_ c: CGContext, radius: Double, time: Double) {
+    guard !plasma.isEmpty else { return }
+    let frame = plasma[Int(abs(time)*24) % plasma.count]
+    c.draw(frame, in: CGRect(x: -radius, y: -radius, width: 2*radius, height: 2*radius))
+  }
+}
+
+// A separate click-through panel lets the spell reach beyond the patrol sprite.
+final class JudgmentView: NSView {
+  var elapsed = 0.0
+  var zap = false
+  var feet = CGPoint.zero
+  var target = CGPoint.zero
+  private let frames = (0..<63).compactMap { Magic.image(String(format: "%02d", $0)) }
+  var ready: Bool { frames.count == 63 && Magic.sigil != nil && Magic.plasma.count == 24 }
+  private var releasedAt: Double?
+
+  func begin(zap: Bool) {
+    self.zap = zap
+    releasedAt = nil
+  }
+
+  func finished(after seconds: Double, buttonDown: Bool) -> Bool {
+    elapsed = seconds
+    guard zap else { return elapsed >= 5.2 }
+    // A tap must still have time to reach the cursor before it fades.
+    if !buttonDown && releasedAt == nil { releasedAt = max(0.26, seconds) }
+    guard let releasedAt else { return false }
+    return elapsed >= releasedAt + 0.28
+  }
+
+  private var poseTime: Double {
+    guard zap else { return elapsed }
+    if elapsed < 0.16 { return elapsed * 2.5 / 0.16 }
+    if let releasedAt, elapsed >= releasedAt {
+      return 4 + (elapsed-releasedAt) * 1.2 / 0.28
+    }
+    return 2.5 + min(1.25, elapsed-0.16)
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let c = NSGraphicsContext.current?.cgContext else { return }
+    c.clear(bounds)
+    render(c)
+  }
+
+  func render(_ c: CGContext) {
+    guard ready else { return }
+    c.saveGState()
+    defer { c.restoreGState() }
+    let t = poseTime
+    let charge = ease(t / 2.5)
+    let fire = ease((t - 2.3) / 0.2) * (1 - ease((t - 4) / 0.35))
+    let intensity = ease(t / 0.7) * (1 - ease((t - 4) / 0.35))
+    let scale = 1 + (zap ? 0.1 : 0.65) * intensity
+    let side = target.x < feet.x ? -1.0 : 1.0
+    c.translateBy(x: feet.x, y: feet.y)
+    c.scaleBy(x: side * scale, y: scale)
+    let mint = NSColor(srgbRed: 0.09, green: 1, blue: 0.52, alpha: 1).cgColor
+    let gold = NSColor(srgbRed: 1, green: 0.75, blue: 0.16, alpha: 1).cgColor
+    let red = NSColor.systemRed.cgColor
+    let white = NSColor.white.cgColor
+    func dot(_ x: Double, _ y: Double, _ radius: Double, _ color: CGColor) {
+      c.setFillColor(color)
+      c.fillEllipse(in: CGRect(x: x-radius, y: y-radius, width: radius*2, height: radius*2))
+    }
+    if !zap {
+      c.saveGState()
+      c.translateBy(x: 0, y: 37)
+      c.setAlpha(intensity)
+      c.setShadow(offset: .zero, blur: 5, color: mint)
+      Magic.seal(c, radius: 36+10*charge, angle: t*0.8)
+      c.translateBy(x: 0, y: -35)
+      c.scaleBy(x: 1, y: 0.17)
+      Magic.seal(c, radius: 49, angle: -t*2)
+      c.restoreGState()
+    }
+    c.draw(frames[min(62,Int(t*12))], in: CGRect(x: -40, y: -3, width: 80, height: 80))
+    if t > 4.35 {
+      let u = (t-4.35)/0.85
+      c.setAlpha(sin(.pi*u)*0.8)
+      for i in 0...3 { dot(14+u*17+Double(i)*3, 39+u*12+sin(Double(i))*3, 2+u*3, white) }
+      return
+    }
+    c.setAlpha(intensity)
+    c.setShadow(offset: .zero, blur: 5, color: red)
+    for x in [-7.0,7.0] {
+      c.saveGState()
+      c.translateBy(x: x+2*fire, y: 42.5-2.4*intensity+1.3*fire)
+      c.rotate(by: x > 0 ? 0.3 : -0.3)
+      c.scaleBy(x: 1, y: 0.45)
+      dot(0, 0, 3.1, red)
+      dot(0, 0, 1.4, white)
+      c.restoreGState()
+    }
+    let x = 15.2*fire, y = 21+5*fire
+    c.translateBy(x: x, y: y)
+    let dx = abs(target.x-feet.x)/scale-x, dy = (target.y-feet.y)/scale-y
+    let length = hypot(dx,dy)
+    c.rotate(by: atan2(dy,dx))
+    c.setShadow(offset: .zero, blur: 8, color: zap ? red : mint)
+    if t < 2.5 {
+      for i in 0..<34 {
+        let k = Double(i)
+        let u = (t*1.4+k*0.618).truncatingRemainder(dividingBy: 1)
+        let r = 8+40*(1-u)
+        let a = k*5+t*3+u*u*3
+        dot(r*cos(a), r*sin(a), u, i%2 == 0 ? gold : mint)
+      }
+      Magic.seal(c, radius: 22-5*charge, angle: -t*3)
+    } else {
+      guard t < 4.1 else { return }
+      let strength = ease((4.1-t)/(zap ? 0.1 : 0.35))
+      c.setAlpha(strength)
+      let reach = length*ease((t-2.5)/(zap ? 0.04 : 0.12))
+      c.setLineCap(.round)
+      let layers = [(19.0,mint),(12,gold),(7,white),(1,red),(1,mint)]
+      for (layer, pair) in layers.enumerated() {
+        let (width,color) = pair
+        c.setStrokeColor(zap && width > 7 ? red : color)
+        c.setLineWidth(width*(zap ? 0.22 : 1)*strength)
+        c.move(to: .zero)
+        for i in 1...48 {
+          let u = Double(i)/48
+          let noise = sin(u*25-elapsed*18+Double(layer)*2.8)*sin(.pi*u)
+          let bend = zap ? (5*sin(u*170+elapsed*63)+3*sin(u*91-elapsed*37))*sin(.pi*u) : noise*(width == 1 ? 16 : 1)
+          c.addLine(to: CGPoint(x: reach*u, y: i == 48 ? 0 : bend))
+        }
+        c.strokePath()
+      }
+      c.saveGState()
+      c.translateBy(x: reach, y: 0)
+      Magic.seal(c, radius: zap ? 11 : 20, angle: elapsed*3)
+      Magic.orb(c, radius: zap ? 6 : 14, time: elapsed)
+      for i in 0..<14 {
+        let u = (elapsed*2.4+Double(i)*0.618).truncatingRemainder(dividingBy: 1)
+        let angle = Double(i)*2.4
+        let distance = (zap ? 18.0 : 29.0)*u
+        dot(distance*cos(angle), distance*sin(angle), 1.3*(1-u), gold)
+      }
+      c.restoreGState()
+    }
+    let r = (2+9*charge+sin(t*19))*(zap ? 0.48 : 1)
+    Magic.orb(c, radius: r*1.55, time: elapsed)
   }
 }
