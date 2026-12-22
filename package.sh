@@ -5,11 +5,11 @@ version="$(plutil -extract CFBundleShortVersionString raw Info.plist)"
 name="Dock-of-Doom-$version-universal.dmg"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/doom-dmg.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
-app="Dr. Doomnyan.app"
+app="Doomnyan.app"
 node test-header.cjs
 ./build.sh
-"$app/Contents/MacOS/DrDoomnyan" --verify
-archs="$(lipo -archs "$app/Contents/MacOS/DrDoomnyan")"
+"$app/Contents/MacOS/Doomnyan" --verify
+archs="$(lipo -archs "$app/Contents/MacOS/Doomnyan")"
 for arch in arm64 x86_64; do
   grep -qw "$arch" <<< "$archs"
 done

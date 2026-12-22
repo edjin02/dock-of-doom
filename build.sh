@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/doomnyan.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
-app="Dr. Doomnyan.app"
+app="Doomnyan.app"
 bundle="$tmp/$app/Contents"
 icons="$tmp/AppIcon.iconset"
 mkdir -p "$bundle/MacOS" "$bundle/Resources" "$icons"
@@ -19,7 +19,7 @@ iconutil -c icns "$icons" -o "$bundle/Resources/AppIcon.icns"
 for arch in arm64 x86_64; do
   swiftc -O -target "$arch-apple-macos13" main.swift Stage.swift Supervisor.swift Personality.swift -o "$tmp/$arch"
 done
-lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$bundle/MacOS/DrDoomnyan"
+lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$bundle/MacOS/Doomnyan"
 if [[ -n "${DEVELOPER_ID:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$tmp/$app"
 else

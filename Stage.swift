@@ -386,7 +386,7 @@ final class Stage: NSView {
 }
 
 extension Stage {
-  // A horizontal opening hides the body progressively as she drops through it.
+  // A horizontal opening hides the body progressively as Doomnyan drops through it.
   func materialize(_ c: CGContext, amount: Double) {
     guard amount > 0 else { return }
     c.saveGState()
@@ -444,14 +444,6 @@ extension Stage {
     c.translateBy(x: 0, y: nod)
     materialize(c, amount: max(0, min(1, t / 0.48, (4.75 - t) / 0.48)))
     c.restoreGState()
-    if (0.7...2.4).contains(t), let paw = parts["arm"] {
-      let tap = abs(sin((t - 0.7) * 9 * mood.speed))
-      c.saveGState()
-      c.translateBy(x: 11, y: -6 - 5 * tap)
-      c.scaleBy(x: 1, y: -1)
-      c.draw(paw, in: CGRect(x: -7, y: -5, width: 14, height: 10))
-      c.restoreGState()
-    }
     guard (0.5...4.2).contains(t) else { return }
     let fire: Bool
     switch style {

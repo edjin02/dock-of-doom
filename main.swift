@@ -2,25 +2,65 @@ import AppKit
 import ImageIO
 
 struct Walkway {
+  struct Display {
+    let id: CGDirectDisplayID
+    let frame, visible: CGRect
+
+    func reserved(_ edge: String) -> CGFloat {
+      switch edge {
+      case "left": return visible.minX - frame.minX
+      case "right": return frame.maxX - visible.maxX
+      default: return visible.minY - frame.minY
+      }
+    }
+  }
+  let display: CGDirectDisplayID
   let horizontal: ClosedRange<CGFloat>
   let floor: CGFloat
+  var edge = "bottom"
+  var rise: CGFloat = 0
 
-  static func current(petWidth: CGFloat) -> Walkway? {
+  static func current(petWidth: CGFloat, previous: Walkway?) -> Walkway? {
     guard let primary = NSScreen.screens.first else { return nil }
-    let orientation = UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation")
-    if orientation != "left", orientation != "right",
-      let dock = visibleDock(primaryTop: primary.frame.maxY, petWidth: petWidth)
-    {
+    let displays = NSScreen.screens.compactMap { screen -> Display? in
+      guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+      else { return nil }
+      return Display(id: id.uint32Value, frame: screen.frame, visible: screen.visibleFrame)
+    }
+    let edge = UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom"
+    return resolve(displays, edge: edge, petWidth: petWidth, previous: previous,
+      dock: visibleDock(primaryTop: primary.frame.maxY, petWidth: petWidth))
+  }
+
+  static func resolve(_ displays: [Display], edge: String, petWidth: CGFloat,
+    previous: Walkway?, dock: CGRect?) -> Walkway? {
+    guard let primary = displays.first else { return nil }
+    if edge == "bottom", let dock,
+      let screen = displays.first(where: { $0.frame.contains(CGPoint(x: dock.midX, y: dock.midY)) }) {
       let padding = petWidth * 0.47
       return Walkway(
+        display: screen.id,
         horizontal: (dock.minX + padding)...(dock.maxX - padding),
         floor: dock.maxY - 1)
     }
 
-    // A hidden or side-mounted Dock leaves the bottom of the usable screen available.
-    let visible = primary.visibleFrame
+    // Dock's window is not always exposed. Ignore the menu bar at the top.
+    // During a handoff both screens can briefly have the same inset.
+    let last = displays.first { $0.id == previous?.display } ?? primary
+    let screen = displays.reduce(last) { best, candidate in
+      candidate.reserved(edge) > best.reserved(edge) ? candidate : best
+    }
+    let visible = screen.visible
+    if edge == "left" || edge == "right" {
+      let inset = min(visible.width / 2, petWidth * 0.6)
+      let x = edge == "left" ? visible.minX + inset : visible.maxX - inset
+      let rise = max(0, min(720, visible.height * 0.65, visible.height - 140))
+      return Walkway(display: screen.id, horizontal: x...x,
+        floor: visible.midY - (rise + 68) / 2, edge: edge, rise: rise)
+    }
     let halfSpan = max(0, min(360, visible.width * 0.29, (visible.width - petWidth) / 2))
     return Walkway(
+      display: screen.id,
       horizontal: (visible.midX - halfSpan)...(visible.midX + halfSpan),
       floor: visible.minY + 5)
   }
@@ -52,6 +92,38 @@ struct Walkway {
   }
 }
 
+struct DockTransfer {
+  private(set) var current: Walkway?
+  private var target: Walkway?
+  private(set) var presence = 1.0
+
+  mutating func observe(_ next: Walkway?, animate: Bool) {
+    guard animate, let next, let current,
+      current.display != next.display || current.edge != next.edge else {
+      if !animate || next == nil { presence = 1 }
+      self.current = next
+      target = nil
+      return
+    }
+    target = next
+  }
+
+  @discardableResult
+  mutating func step(_ dt: Double) -> Bool {
+    if let target {
+      presence = max(0, presence - dt / 0.35)
+      if presence == 0 {
+        current = target
+        self.target = nil
+      }
+      return true
+    }
+    guard presence < 1 else { return false }
+    presence = min(1, presence + dt / 0.35)
+    return true
+  }
+}
+
 final class PetPanel: NSPanel {
   override var canBecomeKey: Bool { false }
   override var canBecomeMain: Bool { false }
@@ -71,7 +143,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   private var pauseItem: NSMenuItem?
   private var panel: PetPanel?
   private var timer: Timer?
-  private var walkway: Walkway?
+  private var dockTransfer = DockTransfer()
   private var floorY: Double?
   private var nextLayout = 0.0
   private var lastTick = 0.0
@@ -96,7 +168,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     guard let stage = Stage(resources: .main) else {
       let alert = NSAlert()
-      alert.messageText = "Dr. Doomnyan couldn’t load"
+      alert.messageText = "Doomnyan couldn’t load"
       alert.informativeText = "The app’s sprite sheet is missing or damaged."
       alert.runModal()
       NSApp.terminate(nil)
@@ -126,6 +198,44 @@ final class MochiApp: NSObject, NSApplicationDelegate {
 
   func verify(_ stage: Stage) {
     self.stage = stage
+    let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+    let secondary = CGRect(x: -1920, y: -300, width: 1920, height: 1080)
+    func layout(_ first: CGFloat, _ second: CGFloat, _ previous: Walkway? = nil,
+      dock: CGRect? = nil) -> Walkway {
+      Walkway.resolve([
+        .init(id: 1, frame: primary, visible: primary.divided(atDistance: first, from: .minYEdge).remainder),
+        .init(id: 2, frame: secondary, visible: secondary.divided(atDistance: second, from: .minYEdge).remainder)
+      ], edge: "bottom", petWidth: 69, previous: previous, dock: dock)!
+    }
+    let home = layout(87, 0)
+    let right = Walkway.resolve([
+      .init(id: 1, frame: primary, visible: primary),
+      .init(id: 2, frame: secondary, visible: secondary.divided(atDistance: 61, from: .maxXEdge).remainder)
+    ], edge: "right", petWidth: 69, previous: home, dock: nil)!
+    precondition(right.display == 2 && right.horizontal.upperBound < -95 && right.rise > 0)
+    let away = layout(0, 72, home)
+    precondition(home.display == 1 && away.display == 2 && away.floor == -223)
+    precondition(away.horizontal.upperBound < 0 && layout(0, 0, away).display == 2)
+    let revealed = CGRect(x: -1320, y: -300, width: 720, height: 65)
+    precondition(layout(0, 0, home, dock: revealed).floor == -236)
+    var move = DockTransfer()
+    move.observe(home, animate: false)
+    move.observe(away, animate: true)
+    move.step(0.2)
+    precondition(move.current?.display == 1 && move.presence < 1)
+    move.observe(away, animate: true)
+    move.step(0.16)
+    precondition(move.current?.display == 2 && move.presence == 0)
+    move.step(0.35)
+    precondition(move.presence == 1 && !move.step(0.01))
+    move.observe(home, animate: true)
+    move.step(0.15)
+    move.observe(away, animate: true)
+    move.step(0.35)
+    precondition(move.current?.display == 2 && move.presence == 1)
+    move.observe(home, animate: false)
+    precondition(move.current?.display == 1 && !move.step(0.01))
+    print("Dock display, portal handoff and reversal checks passed")
     let ctx = CGContext(
       data: nil, width: 1152, height: 2640, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -252,9 +362,9 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   private func configureMenu() {
     if let button = statusItem.button {
       button.image = NSImage(
-        systemSymbolName: "pawprint.fill", accessibilityDescription: "Dr. Doomnyan")
-      button.toolTip = "Dr. Doomnyan"
-      button.setAccessibilityLabel("Dr. Doomnyan")
+        systemSymbolName: "pawprint.fill", accessibilityDescription: "Doomnyan")
+      button.toolTip = "Doomnyan"
+      button.setAccessibilityLabel("Doomnyan")
     }
     let menu = NSMenu()
     visibilityItem = addItem("Hide Doomnyan", action: #selector(toggleVisibility), to: menu)
@@ -273,7 +383,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let root = menu.addItem(withTitle: powers.title, action: nil, keyEquivalent: "")
     root.submenu = powers
     menu.addItem(.separator())
-    addItem("Quit Dr. Doomnyan", action: #selector(quit), to: menu, key: "q")
+    addItem("Quit Doomnyan", action: #selector(quit), to: menu, key: "q")
     statusItem.menu = menu
   }
 
@@ -291,7 +401,7 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     let panel = PetPanel(
       contentRect: view.bounds,
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    panel.title = "Dr. Doomnyan"
+    panel.title = "Doomnyan"
     panel.level = .floating
     panel.backgroundColor = .clear
     panel.isOpaque = false
@@ -355,33 +465,44 @@ final class MochiApp: NSObject, NSApplicationDelegate {
     lastTick = now
     guard !hidden, let panel else { return }
 
+    let oldDisplay = dockTransfer.current?.display
+    let oldEdge = dockTransfer.current?.edge
     if now >= nextLayout {
-      walkway = Walkway.current(petWidth: petSize.width)
+      let next = Walkway.current(petWidth: petSize.width, previous: dockTransfer.current)
+      dockTransfer.observe(next, animate: !paused && panel.isVisible && popStart == nil
+        && supervisor.visit == nil && !remote && !arriving)
       nextLayout = now + 0.2
     }
-    guard let walkway else {
+    let transferring = dockTransfer.step(delta)
+    guard let walkway = dockTransfer.current else {
       hideScouts()
       panel.orderOut(nil)
       return
     }
 
-    let distance = walkway.horizontal.upperBound - walkway.horizontal.lowerBound
+    if oldDisplay != walkway.display || oldEdge != walkway.edge { floorY = walkway.floor }
+    let span = walkway.horizontal.upperBound - walkway.horizontal.lowerBound
+    let distance = max(span, walkway.rise)
     let pointer = NSEvent.mouseLocation
     let nearby = panel.frame.insetBy(dx: -24, dy: -24).contains(pointer)
     let opacity: CGFloat = nearby ? 0.18 : 1
     if abs(panel.alphaValue - opacity) > 0.001 {
       panel.alphaValue += (opacity - panel.alphaValue) * min(1, delta * 14)
     }
-    if !paused {
+    if transferring {
+      stage.clock += delta
+      stage.presence = dockTransfer.presence
+      stage.needsDisplay = true
+    } else if !paused {
       travel(delta, distance)
       stage.needsDisplay = true
     }
-    let center = walkway.horizontal.lowerBound + progress * distance
+    let center = walkway.horizontal.lowerBound + progress * span
     let previous = floorY ?? walkway.floor
     let floor = previous + (walkway.floor - previous) * (1 - exp(-delta * 18))
     floorY = floor
     var x = destination?.x ?? CGFloat(center)
-    var y = destination?.y ?? CGFloat(floor)
+    var y = destination?.y ?? (floor + progress * walkway.rise)
     stage.cast = nil
     if remote {
       guard let visit = supervisor.visit, let point = supervisor.aim,
@@ -436,6 +557,11 @@ final class MochiApp: NSObject, NSApplicationDelegate {
   }
 
   private func recall() {
+    if dockTransfer.presence < 1 {
+      dockTransfer.observe(dockTransfer.current, animate: false)
+      stage.presence = 1
+      nextLayout = 0
+    }
     hideScouts()
     stage.summonUntil = 0
     stage.decreeUntil = 0
