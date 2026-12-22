@@ -570,7 +570,12 @@ final class JudgmentView: NSView {
     if let releasedAt, elapsed >= releasedAt {
       return 4 + (elapsed-releasedAt) * 1.2 / 0.28
     }
-    return 2.5 + min(1.25, elapsed-0.16)
+    // Play the initial strike once, then cycle frames 31...45. The cape
+    // completes two waves in these 15 frames, before the beam fades.
+    let hold = elapsed - 0.16
+    let strike = 1.0 / 12
+    if hold < strike { return 2.5 + hold }
+    return 2.5 + strike + (hold - strike).truncatingRemainder(dividingBy: 15.0 / 12)
   }
 
   override func draw(_ dirtyRect: NSRect) {
@@ -589,7 +594,9 @@ final class JudgmentView: NSView {
     let intensity = ease(t / 0.7) * (1 - ease((t - 4) / 0.35))
     let scale = 1 + (zap ? 0.1 : 0.65) * intensity
     let side = target.x < feet.x ? -1.0 : 1.0
-    c.translateBy(x: feet.x, y: feet.y)
+    // Keep the paws and eyes moving with the recoil while the tip stays pinned.
+    let recoil = zap ? fire * (1 - cos(elapsed * 16)) * 1.2 : 0
+    c.translateBy(x: feet.x - side * recoil, y: feet.y)
     c.scaleBy(x: side * scale, y: scale)
     let mint = NSColor(srgbRed: 0.09, green: 1, blue: 0.52, alpha: 1).cgColor
     let gold = NSColor(srgbRed: 1, green: 0.75, blue: 0.16, alpha: 1).cgColor
@@ -630,7 +637,7 @@ final class JudgmentView: NSView {
     }
     let x = 15.2*fire, y = 21+5*fire
     c.translateBy(x: x, y: y)
-    let dx = abs(target.x-feet.x)/scale-x, dy = (target.y-feet.y)/scale-y
+    let dx = (abs(target.x-feet.x)+recoil)/scale-x, dy = (target.y-feet.y)/scale-y
     let length = hypot(dx,dy)
     c.rotate(by: atan2(dy,dx))
     c.setShadow(offset: .zero, blur: 8, color: zap ? red : mint)
