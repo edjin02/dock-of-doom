@@ -4,13 +4,9 @@
 
 **Doomnyan** patrols your macOS Dock, summons tiny robot cats, and occasionally issues a royal decree. By default, the floating window lets clicks pass through and fades when your pointer comes near.
 
-<p align="center">
-  <a href="https://raw.githubusercontent.com/edjin02/dock-of-doom/main/docs/trailer.mp4">
-    <img src="docs/trailer.jpg" width="720" alt="Watch the Dock of Doom trailer featuring Doomnyan casting lightning">
-    <br>
-    <strong>▶ Watch the trailer · 33 seconds</strong>
-  </a>
-</p>
+https://github.com/user-attachments/assets/186d2e89-bdcd-4ae5-bc5d-a2912d0ed61a
+
+[Download the full-quality trailer](https://raw.githubusercontent.com/edjin02/dock-of-doom/main/docs/trailer.mp4) · 33 seconds · 17 MB
 
 ## Install the beta
 
