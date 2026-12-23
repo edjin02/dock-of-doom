@@ -4,6 +4,8 @@
 
 **Doomnyan** patrols your macOS Dock, summons tiny robot cats, and occasionally issues a royal decree. By default, the floating window lets clicks pass through and fades when your pointer comes near.
 
+We used Codex Astra 6.3 for AI assistance throughout the project, including the app, animations, and trailer.
+
 https://github.com/user-attachments/assets/186d2e89-bdcd-4ae5-bc5d-a2912d0ed61a
 
 [Download the full-quality trailer](https://raw.githubusercontent.com/edjin02/dock-of-doom/main/docs/trailer.mp4) · 33 seconds · 17 MB
